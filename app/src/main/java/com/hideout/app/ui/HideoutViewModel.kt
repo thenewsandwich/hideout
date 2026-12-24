@@ -10,9 +10,11 @@ import com.hideout.app.model.LaunchProfile
 import com.hideout.app.model.LibraryCatalog
 import com.hideout.app.model.SaveRecord
 import com.hideout.app.mobygames.MobySearchHit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class HideoutViewModel(private val repository: LibraryRepository) : ViewModel() {
     val catalog: StateFlow<LibraryCatalog> = repository.catalog
@@ -26,19 +28,23 @@ class HideoutViewModel(private val repository: LibraryRepository) : ViewModel() 
     init {
         viewModelScope.launch {
             runCatching { repository.bootstrap() }
-                .onFailure { message.value = it.message }
+                .onFailure { message.value = it.userMessage() }
             signedIn.value = repository.auth.currentAccount() != null
         }
     }
 
     fun refresh() = launchRepo { repository.refresh() }
 
-    fun signIn(activity: Activity) = launchRepo {
-        repository.auth.initialize()
-        repository.auth.signIn(activity)
-        repository.settings.useDemoLibrary = false
-        signedIn.value = true
-        repository.refresh()
+    fun signIn(activity: Activity) {
+        viewModelScope.launch {
+            runCatching {
+                repository.auth.initialize()
+                repository.auth.signIn(activity)
+                repository.settings.useDemoLibrary = false
+                signedIn.value = true
+                repository.refresh()
+            }.onFailure { message.value = it.userMessage() }
+        }
     }
 
     fun signOut() = launchRepo {
@@ -106,7 +112,8 @@ class HideoutViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     private fun launchRepo(block: suspend () -> Unit) {
         viewModelScope.launch {
-            runCatching { block() }.onFailure { message.value = it.message ?: "Something went wrong" }
+            runCatching { withContext(Dispatchers.IO) { block() } }
+                .onFailure { message.value = it.userMessage() }
         }
     }
 
@@ -116,4 +123,10 @@ class HideoutViewModel(private val repository: LibraryRepository) : ViewModel() 
             override fun <T : ViewModel> create(modelClass: Class<T>): T = HideoutViewModel(repository) as T
         }
     }
+}
+
+private fun Throwable.userMessage(): String {
+    return message?.takeIf { it.isNotBlank() }
+        ?: cause?.message?.takeIf { it.isNotBlank() }
+        ?: this::class.java.simpleName.ifBlank { "Something went wrong" }
 }

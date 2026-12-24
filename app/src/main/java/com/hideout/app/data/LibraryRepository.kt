@@ -247,7 +247,7 @@ class LibraryRepository(
         }
     }
 
-    private suspend fun persist(catalog: LibraryCatalog) {
+    private suspend fun persist(catalog: LibraryCatalog) = withContext(Dispatchers.IO) {
         _catalog.value = catalog
         source.ensureFolder("$romPrefix/.hideout")
         val etag = source.writeText("$romPrefix/.hideout/library.json", catalogStore.encode(catalog), settings.catalogEtag.ifBlank { null })
