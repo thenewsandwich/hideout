@@ -14,8 +14,8 @@ android {
         applicationId = "com.hideout.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "AZURE_CLIENT_ID", "\"5fc891b5-27a2-4578-bd93-b97378c0f6e9\"")
         buildConfigField("String", "DEFAULT_ROM_ROOT", "\"Emulator Configs and Saves/roms\"")
