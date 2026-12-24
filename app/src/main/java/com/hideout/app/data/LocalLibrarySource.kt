@@ -10,10 +10,10 @@ class LocalLibrarySource(private val root: File) : LibrarySource {
 
     private fun resolve(path: String): File = File(root, path.replace('\\', '/'))
 
-    override suspend fun listTree(rootPath: String): FsNode {
+    override suspend fun listTree(rootPath: String, onFolder: (String) -> Unit): FsNode {
         val dir = if (rootPath.isBlank()) root else resolve(rootPath)
         if (!dir.exists()) dir.mkdirs()
-        return dir.toFsNode(rootPath.ifBlank { dir.name })
+        return dir.toFsNode(rootPath.ifBlank { dir.name }, onFolder)
     }
 
     override suspend fun readText(path: String): Pair<String, String?> {

@@ -26,6 +26,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -63,6 +64,7 @@ private val scheme = darkColorScheme(
 fun HideoutApp(viewModel: HideoutViewModel, activity: Activity) {
     val nav = rememberNavController()
     val status by viewModel.status.collectAsState()
+    val busy by viewModel.busy.collectAsState()
     val message by viewModel.message.collectAsState()
     MaterialTheme(colorScheme = scheme) {
         Scaffold(
@@ -78,7 +80,15 @@ fun HideoutApp(viewModel: HideoutViewModel, activity: Activity) {
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
-                Text(status, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+                if (busy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Text(
+                    status,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = if (busy) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                    color = if (busy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                )
                 if (!message.isNullOrBlank()) {
                     Text(message ?: "", modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary)
                 }

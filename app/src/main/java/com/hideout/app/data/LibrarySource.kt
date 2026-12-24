@@ -15,7 +15,7 @@ data class RemoteFile(
 )
 
 interface LibrarySource {
-    suspend fun listTree(rootPath: String): FsNode
+    suspend fun listTree(rootPath: String, onFolder: (String) -> Unit = {}): FsNode
     suspend fun readText(path: String): Pair<String, String?>
     suspend fun writeText(path: String, contents: String, etag: String?): String?
     suspend fun download(path: String, destination: File, onProgress: (Long, Long) -> Unit = { _, _ -> })
@@ -24,11 +24,12 @@ interface LibrarySource {
     suspend fun exists(path: String): Boolean
 }
 
-fun File.toFsNode(relative: String = name): FsNode {
+fun File.toFsNode(relative: String = name, onFolder: (String) -> Unit = {}): FsNode {
+    if (isDirectory) onFolder(relative)
     val children = if (isDirectory) {
         listFiles()?.map { child ->
             val childRel = if (relative.isBlank()) child.name else "$relative/${child.name}"
-            child.toFsNode(childRel)
+            child.toFsNode(childRel, onFolder)
         }.orEmpty()
     } else {
         emptyList()

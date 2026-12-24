@@ -19,8 +19,10 @@ import com.hideout.app.mobygames.MobySearchHit
 import com.hideout.app.saves.SaveSnapshot
 import com.hideout.app.saves.SaveSyncEngine
 import com.hideout.app.saves.SyncAction
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -36,6 +38,8 @@ class LibraryRepository(
     val catalog: StateFlow<LibraryCatalog> = _catalog
     private val _status = MutableStateFlow("Ready")
     val status: StateFlow<String> = _status
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy
     private val _systems = MutableStateFlow<Map<String, String>>(emptyMap())
     val systems: StateFlow<Map<String, String>> = _systems
 
@@ -50,32 +54,55 @@ class LibraryRepository(
         refresh()
     }
 
-    suspend fun refresh() {
+    suspend fun refresh() = withContext(Dispatchers.IO) {
+        _busy.value = true
         _status.value = "Refreshing library"
-        source = resolveSource()
-        val romTree = source.listTree(romPrefix)
-        val saveTree = source.listTree(savePrefix)
-        val systemsTxt = romTree.children.firstOrNull { it.name.equals("systems.txt", true) }
-            ?.let { readTextOrEmpty("$romPrefix/systems.txt") }
-            .orEmpty()
-        val systemNames = EsdeScanner.parseSystemsTxt(systemsTxt)
-        _systems.value = systemNames
-        val infos = romTree.children.filter { it.isDirectory }.associate { dir ->
-            val infoFile = dir.children.firstOrNull { it.name.equals("systeminfo.txt", true) }
-            val text = if (infoFile != null) readTextOrEmpty("$romPrefix/${dir.name}/systeminfo.txt") else ""
-            dir.name to EsdeScanner.parseSystemInfo(dir.name, text)
+        try {
+            source = resolveSource()
+            var foldersSeen = 0
+            fun report(kind: String, path: String) {
+                foldersSeen += 1
+                _status.value = "Scanning $kind: $path ($foldersSeen folders)"
+            }
+            val romTree = source.listTree(romPrefix) { report("ROMs", it) }
+            val saveTree = source.listTree(savePrefix) { report("saves", it) }
+            _status.value = "Reading system names"
+            val systemsTxt = romTree.children.firstOrNull { it.name.equals("systems.txt", true) }
+                ?.let { readTextOrEmpty("$romPrefix/systems.txt") }
+                .orEmpty()
+            val systemNames = EsdeScanner.parseSystemsTxt(systemsTxt)
+            _systems.value = systemNames
+            _status.value = "Reading platform info"
+            val infos = romTree.children.filter { it.isDirectory }.associate { dir ->
+                val infoFile = dir.children.firstOrNull { it.name.equals("systeminfo.txt", true) }
+                val text = if (infoFile != null) {
+                    _status.value = "Reading ${dir.name}/systeminfo.txt"
+                    readTextOrEmpty("$romPrefix/${dir.name}/systeminfo.txt")
+                } else {
+                    ""
+                }
+                dir.name to EsdeScanner.parseSystemInfo(dir.name, text)
+            }
+            _status.value = "Matching games and saves"
+            val scannedGames = EsdeScanner.scanGames(romTree, systemNames, infos)
+            val scannedSaves = EsdeScanner.matchSaves(scannedGames, EsdeScanner.scanSaves(saveTree))
+            _status.value = "Loading catalog"
+            val existing = loadRemoteCatalog()
+            val mergedGames = mergeGames(existing.games, scannedGames)
+            val mergedSaves = mergeSaves(existing.saves, scannedSaves)
+            val gamesWithSaves = mergedGames.map { game ->
+                game.copy(saveIds = mergedSaves.filter { it.gameId == game.id }.map { it.id })
+            }
+            val catalog = existing.copy(games = gamesWithSaves, saves = mergedSaves)
+            _status.value = "Saving catalog"
+            persist(catalog)
+            _status.value = "Library updated: ${catalog.games.size} games"
+        } catch (error: Exception) {
+            _status.value = "Refresh failed"
+            throw error
+        } finally {
+            _busy.value = false
         }
-        val scannedGames = EsdeScanner.scanGames(romTree, systemNames, infos)
-        val scannedSaves = EsdeScanner.matchSaves(scannedGames, EsdeScanner.scanSaves(saveTree))
-        val existing = loadRemoteCatalog()
-        val mergedGames = mergeGames(existing.games, scannedGames)
-        val mergedSaves = mergeSaves(existing.saves, scannedSaves)
-        val gamesWithSaves = mergedGames.map { game ->
-            game.copy(saveIds = mergedSaves.filter { it.gameId == game.id }.map { it.id })
-        }
-        val catalog = existing.copy(games = gamesWithSaves, saves = mergedSaves)
-        persist(catalog)
-        _status.value = "Library updated: ${catalog.games.size} games"
     }
 
     suspend fun updateNotes(gameId: String, notes: String) {

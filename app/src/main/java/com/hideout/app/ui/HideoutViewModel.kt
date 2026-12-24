@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 class HideoutViewModel(private val repository: LibraryRepository) : ViewModel() {
     val catalog: StateFlow<LibraryCatalog> = repository.catalog
     val status: StateFlow<String> = repository.status
+    val busy: StateFlow<Boolean> = repository.busy
     val systems: StateFlow<Map<String, String>> = repository.systems
     val message = MutableStateFlow<String?>(null)
     val mobyHits = MutableStateFlow<List<MobySearchHit>>(emptyList())

@@ -20,11 +20,16 @@ class OneDriveLibrarySource(
 ) : LibrarySource {
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun listTree(rootPath: String): FsNode {
-        return listNode(rootPath.trim('/'), rootPath.trim('/').substringAfterLast('/').ifBlank { "root" })
+    override suspend fun listTree(rootPath: String, onFolder: (String) -> Unit): FsNode {
+        return listNode(
+            rootPath.trim('/'),
+            rootPath.trim('/').substringAfterLast('/').ifBlank { "root" },
+            onFolder,
+        )
     }
 
-    private suspend fun listNode(path: String, name: String): FsNode {
+    private suspend fun listNode(path: String, name: String, onFolder: (String) -> Unit): FsNode {
+        onFolder(path.ifBlank { name })
         val children = mutableListOf<FsNode>()
         var url: String? = GraphPaths.childrenUrl(path)
         while (url != null) {
@@ -32,7 +37,7 @@ class OneDriveLibrarySource(
             page.value.forEach { item ->
                 val childPath = if (path.isBlank()) item.name else "$path/${item.name}"
                 children += if (item.folder != null) {
-                    listNode(childPath, item.name)
+                    listNode(childPath, item.name, onFolder)
                 } else {
                     FsNode(
                         name = item.name,
