@@ -14,7 +14,8 @@ Personal Android app for browsing an ES-DE ROM library on OneDrive, organizing g
 2. Create an Azure app registration for a public client Android app.
    - Package: `com.hideout.app`
    - Redirect URI: `msauth://com.hideout.app/msauth`
-   - Scopes: `User.Read`, `Files.ReadWrite`, `offline_access`
+   - Delegated Graph permissions: `User.Read`, `Files.ReadWrite`
+   - Do not request `offline_access` in app code; MSAL adds it automatically
 3. In the app Settings screen, paste the Azure client ID and your MobyGames API key.
 4. Sign in with Microsoft, or use the local demo library for UI testing.
 

@@ -24,7 +24,9 @@ class MsalAuthManager(
     private val settings: SecureSettings,
 ) {
     private var client: ISingleAccountPublicClientApplication? = null
-    private val scopes = arrayOf("User.Read", "Files.ReadWrite", "offline_access")
+    // MSAL already sends openid, profile, and offline_access. Requesting those
+    // reserved scopes here can make Microsoft decline the token request.
+    private val scopes = arrayOf("User.Read", "Files.ReadWrite")
 
     val isConfigured: Boolean
         get() = settings.azureClientId.isNotBlank() &&
@@ -149,8 +151,8 @@ class MsalAuthManager(
                         .put(
                             "audience",
                             JSONObject()
-                                .put("type", "AzureADandPersonalMicrosoftAccount")
-                                .put("tenant_id", "common"),
+                                .put("type", "PersonalMicrosoftAccount")
+                                .put("tenant_id", "consumers"),
                         ),
                 ),
             )
